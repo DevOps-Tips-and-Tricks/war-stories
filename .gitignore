@@ -18,3 +18,7 @@ video-scripts/
 # Secrets (ElevenLabs API key etc.) — never commit
 .env
 .env.*
+
+# Ghost Editor skill: large third-party checkout with machine-specific paths
+.agents/skills/ghost-editor/
+.claude/skills/ghost-editor

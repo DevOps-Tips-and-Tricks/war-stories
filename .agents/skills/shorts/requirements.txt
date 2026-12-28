@@ -1,0 +1,7 @@
+faster-whisper>=1.0.0
+# av 19 breaks faster-whisper 1.2.1
+av<17
+# newer mediapipe drops mp.solutions, which the scripts use; it needs numpy<2
+mediapipe==0.10.21
+numpy>=1.24.0,<2
+opencv-python>=4.8.0,<4.12
