@@ -98,7 +98,7 @@ for the channel more than any explanation will.
 | 15:20 | **Lessons learned — prevent it.** Six actions: audit rotations, know the reopen path, stdout over files, logs off the data volume, test two rotations, `lsof` before `rm` in the runbook. | tmux + to camera | ≈75s. Actions, not habits — don't pre-empt the close |
 | 16:35 | **Close.** The three moves, what the channel is, the war-story ask, then next episode. Stop. | to camera | ≈45s, no montage. `0001-spoken-lines.md` §9 |
 
-**Total ≈ 17½ minutes.** Over the 14–16 min target; Beat 5 is the obvious cut if needed. The open loop runs 1:40 → 11:05. That's long, which is why the
+**Total ≈ 17½ minutes.** Under the 20 min limit, so Beat 5 stays; cut it first if the edit runs over. The open loop runs 1:40 → 11:05. That's long, which is why the
 transition line and the 6:50 callback both exist. Don't drop either.
 
 ---

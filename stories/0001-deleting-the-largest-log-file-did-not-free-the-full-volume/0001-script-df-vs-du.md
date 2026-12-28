@@ -1,7 +1,7 @@
 # Episode 01 — "df is lying (or is it du?)"
 
 **Source entry:** `0001-deleting-the-largest-log-file-did-not-free-the-full-volume.md`
-**Target length:** 14–16 min
+**Target length:** under 20 min
 **Format:** tmux, five panes, live, not pre-solved. One cut between Act 2 and Act 3.
 **Lab files:** `ep01-df-vs-du/` next to this script — extracted from the blocks below. Edit both together.
 **Explainer visual:** `0001-deleted-but-open-simulator.html` — Beat 2 only. No separate primer video.
@@ -142,10 +142,10 @@ The writer, standing in for any long-lived service that logs to a file:
 LOG=/var/log/demo-app/access.log
 exec 9>>"$LOG"          # open ONCE, hold the fd — this is the whole point
 
-PAD=$(head -c 49152 /dev/zero | tr '\0' 'x')   # built once, not per iteration
+PAD=$(head -c 12288 /dev/zero | tr '\0' 'x')   # built once, not per iteration
 while true; do
-  printf '%(%Y-%m-%dT%H:%M:%S%z)T GET /health 200 %s\n' -1 "$PAD" >&9
-  sleep 0.02
+  printf '\n\n%(%Y-%m-%dT%H:%M:%S%z)T GET /health 200 %s\n' -1 "$PAD" >&9
+  sleep 0.001
 done
 ```
 
@@ -165,7 +165,7 @@ you're pointing at fd 9. Bash's built-in time format needs no subprocess, so the
 shows five stable descriptors and nothing else. Bash 4.2+.
 
 Removing the fork also makes the loop much faster — retime the fill after switching.
-`sleep 0.02` is a starting point; adjust until 128M takes 25–30 seconds.
+The `12288` padding is the dial; adjust it until 128M takes 25–30 seconds.
 
 **[gotcha] Shebang at byte 0.** If anything precedes `#!` — even a comment naming the
 file — the kernel's script handler doesn't find `0x23 0x21`, refuses the exec, and
@@ -620,10 +620,11 @@ mount:
 ```bash
 sudo logrotate -f /etc/logrotate.d/<app>
 sudo logrotate -f /etc/logrotate.d/<app>
-sudo lsof -a -nP +L1 /var/log/<app> && echo "FAIL: deleted-but-open files" || echo "ok"
+sudo lsof -a -nP +L1 /var/log/<app> | grep . && echo "FAIL: deleted-but-open files" || echo "ok"
 ```
 
-`lsof` exits non-zero when it finds nothing, so an empty result prints `ok`. Two
+Test for output, not for `lsof`'s exit code: it can exit 0 with nothing listed.
+`grep .` fails on empty output, so an empty result prints `ok`. Two
 rotations, not one — Beat 1 showed that a single rotation looks healthy.
 
 **6. Put the first command in the runbook.** "Disk full" runbooks usually start with
