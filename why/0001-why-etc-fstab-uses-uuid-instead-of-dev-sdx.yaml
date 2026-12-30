@@ -1,0 +1,238 @@
+id: "0001"
+title: Why /etc/fstab uses UUID instead of /dev/sdX
+rule: Use UUID= in the first field of /etc/fstab, never /dev/sdX.
+why: A kernel device name records the order of discovery; a UUID is stored in the filesystem itself.
+move: Identify a thing by what it carries, not by where you found it.
+
+sources:
+  - https://man7.org/linux/man-pages/man5/fstab.5.html
+  - https://man7.org/linux/man-pages/man8/mount.8.html
+  - https://man7.org/linux/man-pages/man8/findmnt.8.html
+  # LVM: names live in the VG metadata on the disk; use /dev/<vg>/<lv>, not /dev/mapper.
+  - https://man7.org/linux/man-pages/man8/pvcreate.8.html
+  - https://man7.org/linux/man-pages/man8/lvm.8.html
+  # sd_probe() takes the lowest free index; the driver sets PROBE_PREFER_ASYNCHRONOUS.
+  - https://github.com/torvalds/linux/blob/master/drivers/scsi/sd.c
+
+lab:
+  image: ubuntu:24.04
+  setup: |
+    if [ -n "$(losetup -a)" ]; then
+      echo "loop devices are already in use on this host; detach them first"; exit 1
+    fi
+    mkdir -p /disks /srv/data /tmp/orders /tmp/scratch
+    cd /disks
+    touch /tmp/orders/customer-orders.db /tmp/scratch/scratch.tmp
+    truncate -s 64M orders.img scratch.img
+    mkfs.ext4 -q -L orders -U 1111aaaa-0000-4000-8000-000000000001 -d /tmp/orders orders.img
+    mkfs.ext4 -q -L scratch -U 2222bbbb-0000-4000-8000-000000000002 -d /tmp/scratch scratch.img
+    echo "/dev/loop0  /srv/data  ext4  defaults  0  2" > /etc/fstab
+  teardown: |
+    umount /srv/data 2>/dev/null
+    for img in /disks/*.img; do
+      losetup -n -O NAME -j "$img" | xargs -r losetup -d
+    done
+  steps:
+    attach:
+      run:
+        - losetup -f --show orders.img
+        - losetup -f --show scratch.img
+      expect: [/dev/loop0, /dev/loop1]
+    first-mount:
+      run:
+        - cat /etc/fstab
+        - 'mount -a; echo "exit code: $?"'
+        - ls /srv/data
+      expect: ["exit code: 0", customer-orders.db]
+    reboot:
+      run:
+        - umount /srv/data
+        - losetup -d /dev/loop0 /dev/loop1
+        - losetup -f --show scratch.img
+        - losetup -f --show orders.img
+      expect: [/dev/loop0, /dev/loop1]
+    wrong-mount:
+      run:
+        - cat /etc/fstab
+        - 'mount -a; echo "exit code: $?"'
+        - ls /srv/data
+      expect: ["exit code: 0", scratch.tmp]
+    uuid-mount:
+      run:
+        - umount /srv/data
+        - sed -i 's|^/dev/loop0|UUID=1111aaaa-0000-4000-8000-000000000001|' /etc/fstab
+        - 'mount -a; echo "exit code: $?"'
+        - ls /srv/data
+        - findmnt -o TARGET,SOURCE,FSTYPE /srv/data
+      expect: ["exit code: 0", customer-orders.db, /dev/loop1]
+    clone:
+      run:
+        - cp orders.img copy.img
+        - losetup -f --show copy.img
+        - blkid -s LABEL -s UUID /dev/loop1 /dev/loop2
+      expect:
+        - '/dev/loop1: LABEL="orders" UUID="1111aaaa-0000-4000-8000-000000000001"'
+        - '/dev/loop2: LABEL="orders" UUID="1111aaaa-0000-4000-8000-000000000001"'
+    reformat:
+      run:
+        - blkid -s UUID /dev/loop0
+        - mkfs.ext4 -q -F /dev/loop0
+        - blkid -p -s UUID /dev/loop0
+      expect: ['UUID="2222bbbb']
+    verify:
+      run:
+        - sed -i 's|1111aaaa|1111aaab|' /etc/fstab
+        - 'findmnt --verify; echo "exit code: $?"'
+      expect: ["unreachable", "exit code: 1"]
+
+beats:
+  - chapter: The rule everyone knows
+    say: >-
+      Every Linux guide tells you the same thing. In {/etc/fstab|F S tab}, use the {UUID|U U I D}.
+      Never use {/dev/sdb|dev S D B}. You probably do it already. But do you know why?
+    hold: 1
+    show:
+      code: |
+        # everyone tells you not to do this
+        /dev/sdb1             /srv/data  ext4  defaults  0  2
+
+        # everyone tells you to do this
+        UUID=1111aaaa-0000…   /srv/data  ext4  defaults  0  2
+      highlight: ["UUID="]
+  - say: >-
+      One line in this file has six fields. What to mount, where to mount it, the type, the options,
+      and two numbers at the end. Each field has its own why. Today we look at only the first one.
+    show:
+      card: Six fields, six whys
+      lines:
+        - "1  what to mount      UUID=1111aaaa-0000…"
+        - "2  where              /srv/data"
+        - "3  filesystem type    ext4"
+        - "4  mount options      defaults"
+        - "5  dump               0"
+        - "6  fsck order         2"
+      highlight: ["what to mount"]
+  - chapter: Is it still the same disk?
+    say: >-
+      So here is the question. A server has two data disks. You reboot it, and nobody touches the hardware.
+      Is {/dev/sdb|dev S D B} still the same disk?
+    hold: 3
+    show:
+      card: After a reboot, is /dev/sdb the same disk?
+      lines: ["same server", "same disks", "same cables"]
+  - chapter: Breaking it on purpose
+    say: >-
+      Let us test it. I use two loop devices in place of two real disks.
+      Both kinds of name work the same way here. The next device gets the lowest free number.
+    show: {run: attach}
+  - say: >-
+      The orders disk came first, so it is {/dev/loop0|loop zero}. We put that name in {fstab|F S tab} and mount it.
+      The customer orders are there. Everything works, and this is why people trust the name.
+    show: {run: first-mount, highlight: [customer-orders.db]}
+  - say: >-
+      Now we simulate a reboot. The same two disks, with the same data. Only the order is different.
+      This time, the scratch disk comes first.
+    show: {run: reboot, highlight: [scratch.img]}
+  - say: >-
+      We did not change {fstab|F S tab}. We mount again. There is no error, and the exit code is zero.
+      Now look at what is inside.
+    hold: 2
+    show: {run: wrong-mount, highlight: ["exit code: 0"]}
+  - say: >-
+      This is the scratch disk, in the place where the orders should be. A failed mount would be better,
+      because you would see it. Here, the application starts, and it writes to the wrong disk.
+    show: {run: wrong-mount, highlight: [scratch.tmp]}
+  - chapter: Why the name moves
+    say: >-
+      So why did that happen? {/dev/sdb|dev S D B} is not the name of a disk. It is a place in a queue.
+      The kernel finds a disk, takes the lowest free number, and turns that number into a letter.
+    show:
+      card: /dev/sdX is a place in a queue
+      lines:
+        - "first disk found    →  0  →  sda"
+        - "second disk found   →  1  →  sdb"
+        - "third disk found    →  2  →  sdc"
+  - say: >-
+      And that order is not a promise. The kernel prefers to probe these disks in parallel.
+      Add a disk, remove a disk, or let one disk answer slowly, and the letters can move.
+    show:
+      card: The order is not a promise
+      lines: ["a disk was added", "a disk was removed", "a disk answered slowly"]
+  - chapter: Why the UUID does not move
+    say: >-
+      The {UUID|U U I D} is different. When you format a disk, {mkfs|make F S} writes it inside the filesystem.
+      So it travels with the data. Move the disk to another port, or to another server, and it stays the same.
+    show:
+      card: Where does each name live?
+      lines:
+        - "/dev/sdb    in kernel memory, new at every boot"
+        - "UUID        on the disk, in the superblock"
+      highlight: ["UUID "]
+  - say: >-
+      So we change one field, and we keep the bad order. Mount again, and the orders are back.
+      The disk is {/dev/loop1|loop one} now, and we do not need to care.
+    show: {run: uuid-mount, highlight: [customer-orders.db, /dev/loop1]}
+  - say: >-
+      Look at the direction. Before, the kernel name was our question. Now the {UUID|U U I D} is the question,
+      and the kernel name is only the answer that mount finds for us.
+    show:
+      card: The device name became the answer
+      lines:
+        - "before   /dev/sdb  →  whatever is there"
+        - "after    UUID      →  search  →  /dev/sdb or /dev/sdc"
+      highlight: [after]
+  - chapter: Where the rule breaks
+    say: >-
+      But when you know only the rule, you do not know when it stops working.
+      The {UUID|U U I D} has limits too. The first limit is a copy.
+    show:
+      card: Where UUID stops helping
+      lines: ["1  copies", "2  a new format", "3  names that are already stable"]
+      highlight: [copies]
+  - say: >-
+      I copied the disk, block by block. Now there are two disks with one {UUID|U U I D}.
+      This happens when you attach a snapshot to the same server for a recovery.
+      Which one will mount choose? Do not build on the answer.
+    show: {run: clone, highlight: ["LABEL="]}
+  - say: >-
+      The second limit. The {UUID|U U I D} belongs to the filesystem, not to the hardware.
+      Format the disk again, and it gets a new one. A line with the old {UUID|U U I D} now points to nothing.
+    show: {run: reformat, highlight: ['UUID="']}
+  - say: >-
+      And sometimes you do not need it. An {LVM|L V M} name is already stable,
+      because {LVM|L V M} keeps that name in its own metadata, on the disk. It is the same idea, in a different place.
+    show:
+      card: Already stable
+      lines: ["/dev/vg0/data", "the name is stored in LVM metadata, on the disk"]
+  - chapter: Check it before you reboot
+    say: >-
+      So before you reboot, let the machine check your file. {findmnt --verify|Find mount, dash dash verify} reads
+      {fstab|F S tab} and tests every line. Here I have one wrong character, and we find it now, not at boot.
+    show: {run: verify, highlight: ["[E]", "exit code: 1"]}
+  - chapter: The idea to keep
+    say: >-
+      This idea is bigger than {fstab|F S tab}. Identify a thing by what it carries, not by where you found it.
+      A pod {IP|I P}, an array index, a process {ID|I D}. These are all positions. They work, until the order changes.
+    show:
+      card: Identify a thing by what it carries, not by where you found it
+      lines: ["a pod IP", "an array index", "a process ID"]
+  - say: >-
+      So now you know the why. Next time, the fourth field. The mount options, and how one missing word
+      can stop a server from booting. The lab is in the repository. Run it, and break it yourself.
+    hold: 2
+    show:
+      card: "Next: mount options"
+      lines: ["defaults", "nofail", "noatime", "nodev,nosuid,noexec"]
+      highlight: [nofail]
+
+youtube:
+  title: Why /etc/fstab uses UUID, not /dev/sdX
+  description: |
+    Everyone tells you to use UUID in /etc/fstab. Here is the WHY behind it.
+
+    We swap two disks, change nothing in fstab, and mount the wrong filesystem with exit code 0. Then we look at where each name lives, and at the cases where UUID does not help.
+
+    Run the lab yourself (Docker and uv needed):
+    https://github.com/DevOps-Tips-and-Tricks/war-stories
+    uv run scripts/why.py lab 0001
+  tags: [linux, fstab, uuid, sysadmin, devops, mount]

@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "stories/**"
+      - "why/**"
       - "schema/**"
       - "scripts/**"
       - "README.md"
@@ -37,6 +38,9 @@ jobs:
 
       - name: Validate entries
         run: python scripts/validate.py
+
+      - name: Validate WHY episodes
+        run: python scripts/why.py check
 
       - name: Check index is current
         run: python scripts/build_index.py --check
