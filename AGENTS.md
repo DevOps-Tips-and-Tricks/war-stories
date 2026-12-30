@@ -9,13 +9,46 @@ Guidance for Codex when working in this repository.
 - Exception: use Higgsfield only when the maintainer specifically asks for it by
   name. Never choose or suggest it as the default for an image or video request.
 - Use `$asd-ste100` when the user asks for Simplified Technical English.
+- Never use the maintainer's cloned voice. Use a stock ElevenLabs voice that the
+  maintainer has chosen.
 - Read [the ElevenLabs voiceover notes](docs/ELEVENLABS_VOICEOVER.md) before
-  generating or editing cloned narration. Keep production assets in the ignored
+  generating or editing narration. Keep production assets in the ignored
   `video-scripts/` directory and credentials in the ignored repo-root `.env`.
 - If the maintainer reopens the Cloudflare Workers idea, start with the
   [deferred hosting decision](docs/PROJECT_NOTES.md).
 - For Mac operations, keep each runnable Mac script and its saved output
   together in the task scratchpad. Link both in the handoff.
+
+## Two series, two sets of rules
+
+| Series | Source | Rules |
+|---|---|---|
+| War stories | `stories/` | Everything from "What this repository is" to the end |
+| The WHY behind it | `why/` | "Project context", this section, "Anonymisation" and "Working conventions" only |
+
+**The WHY behind it** takes a rule everyone already follows ("use `UUID=` in
+`/etc/fstab`") and explains the reason. It has no incident, no front matter and
+no nine sections. Do not apply the `stories/` rules to it, or the reverse.
+
+- Narration is present tense and speaks to the viewer ("you"). Keep it plain:
+  British spelling, no marketing register, no exclamation marks, no emoji.
+- One episode is one file: `why/{id}-{slugify(title)}.yaml`. It holds the lab,
+  the narration, the picture and the YouTube text. Never keep a second script,
+  outline or cue sheet beside it.
+- To change the video, change the YAML and render again. Never edit the output
+  in `video-scripts/why-{id}/`.
+- Follow the `why-episode` skill to write one. `scripts/why.py` is the only tool
+  the series needs; do not bring in the other video skills unless asked.
+- Terminal output on screen comes from a real lab run, never from hand-typed text.
+- A technical claim the lab does not prove needs a primary source in `sources`.
+
+```bash
+python scripts/why.py check                              # what CI runs
+uv run scripts/why.py lab 0001                           # run the lab, capture output
+uv run scripts/why.py render 0001 --draft                # free draft, macOS voice
+uv run --env-file .env scripts/why.py voice 0001 1 5     # paid takes for beats 1 and 5
+uv run --env-file .env scripts/why.py render 0001        # final cut
+```
 
 ## What this repository is
 
@@ -54,10 +87,13 @@ the rest of it is.
 | Path | Purpose |
 |---|---|
 | `stories/` | One entry per incident: `stories/<name>.md`, or `stories/<name>/<name>.md` with companion files (episode script, notes) beside it. Only the file named after its folder is validated and indexed. `_TEMPLATE.md` is skipped by all tooling (leading underscore) |
+| `why/` | One YAML file per WHY episode |
+| `schema/why-episode.schema.json` | Schema for `why/*.yaml`. Read it for the field meanings |
+| `scripts/why.py` | Validates, runs the lab, generates the voice and renders a WHY episode |
 | `schema/war-story.schema.json` | Draft 2020-12 schema for front matter. `additionalProperties: false` |
 | `scripts/validate.py` | Front matter, section presence/order/length, filename, id uniqueness, leaked IPs |
 | `scripts/build_index.py` | Regenerates the README table between the `INDEX:START` / `INDEX:END` markers |
-| `.github/workflows/validate.yml` | Runs both scripts on PRs, plus a `lychee` dead-link check |
+| `.github/workflows/validate.yml` | Runs both story scripts and `why.py check` on PRs, plus a `lychee` dead-link check |
 | `README.md` | Contributor-facing spec. The index block inside it is **generated** |
 
 ## Working commands

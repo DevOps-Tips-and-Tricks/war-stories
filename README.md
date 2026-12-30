@@ -33,6 +33,27 @@ _2 entries: **1** capacity, **1** configuration._
 
 <!-- INDEX:END -->
 
+## The WHY behind it
+
+A second, simpler series. Everyone knows the rule; these episodes explain the
+reason, break the rule in a lab, and show where it stops working. Each episode
+is one YAML file in [`why/`](why/) that holds the lab, the narration and the
+picture, and [`scripts/why.py`](scripts/why.py) builds the video from it.
+
+| # | Episode | Status |
+|---|---|---|
+| 0001 | [Why /etc/fstab uses UUID instead of /dev/sdX](why/0001-why-etc-fstab-uses-uuid-instead-of-dev-sdx.yaml) | Draft |
+| | fstab options: why one missing `nofail` can stop a boot | Planned |
+| | fstab options: why `noatime`, `nodev`, `nosuid` and `noexec` exist | Planned |
+| | The last two numbers in fstab: dump and fsck order | Planned |
+
+To run a lab yourself you need Docker and [uv](https://docs.astral.sh/uv/). It
+starts a privileged container, so read the `lab` block first:
+
+```bash
+uv run scripts/why.py lab 0001
+```
+
 ## Adding an entry
 
 ```bash
