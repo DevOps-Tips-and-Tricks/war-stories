@@ -1,48 +1,23 @@
-# ElevenLabs voiceover with the maintainer’s cloned voice
+# ElevenLabs voiceover
 
-Episode 01 used an ElevenLabs Instant Voice Clone made from the maintainer’s
-own cold-open voice memo. We used it for the six-beat `df` versus `du` Short
-and for a long-form pilot with a live, to-camera teaching pause. The
-maintainer found the clone close enough to his own voice and chose it for the
-pilot. The Short’s script, pronunciations and final visual cues are in the
-[Episode 01 narration notes](../stories/0001-deleting-the-largest-log-file-did-not-free-the-full-volume/0001-short-narration.md).
+**Do not use the maintainer’s cloned voice.** The maintainer retired it on
+2026-12-30. Use a stock ElevenLabs voice that the maintainer has chosen by ear.
+The Episode 01 Short and long-form pilot were made with the clone before that
+date. Do not make new takes with it.
 
-## What made the voice sound closer
+## Set the voice
 
-We first shortlisted stock voices using pitch level, pitch range, speaking
-rate and brightness. That gave us comparable previews, but matching those
-numbers did little to establish whether a voice sounded like the maintainer.
-Keep a clean excerpt of the real voice beside the test takes and let the
-maintainer judge accent, timbre and delivery by ear.
+1. The maintainer chooses a stock voice in the ElevenLabs voice library.
+2. Put its ID in the ignored repo-root `.env` as `ELEVENLABS_VOICE_ID`, beside
+   `ELEVENLABS_API_KEY`.
+3. Generate one or two beats first. Include a line with commands and a line
+   with a contrast the voice needs to land. Generate the rest once the
+   maintainer accepts them.
 
-We compared takes of the same opening beat. Moving the stability and
-similarity sliders had little effect on the pitch. Giving the model a delivery
-direction for fluent English with a light Persian accent made a bigger
-difference for this voice.
-
-| Opening-beat take | Stability | Similarity boost | Estimated median pitch |
-| --- | ---: | ---: | ---: |
-| Original recording | | | 97 Hz |
-| First clone take | 0.60 | 0.85 | 121 Hz |
-| Higher settings | 0.80 | 0.95 | 125 Hz |
-| Final settings, plain | 0.95 | 0.95 | 125 Hz |
-| Final settings, with delivery direction | 0.95 | 0.95 | 113 Hz |
-
-The six selected Short takes measured roughly 107–109 Hz. These are
-estimates from the session’s acoustic comparison, which helped track changes
-in pitch. Accent and resemblance were listening decisions.
-
-The working setup for Episode 01 was `eleven_v4`, `language_code="en"`,
-`stability=0.95` and `similarity_boost=0.95` with this direction at the start
-of each beat:
-
-> [speaks fluent, near-native English with a light Persian accent; calm, low, measured]
-
-Start with one or two representative beats and save both takes before
-changing the settings again. Include a line with commands and a line with a
-contrast or emphasis the voice needs to land. Once those work, generate the
-full script. The settings above record the Episode 01 result and can serve as
-the starting point for the next comparison.
+`scripts/why.py` holds the model, the voice settings and the delivery direction
+for the WHY series. They have not been tested with a stock voice yet, so judge
+them on the first takes. Measured pitch and speaking rate did not predict which
+voice sounded right in Episode 01; listening did.
 
 ## Generate in beats and cut to the audio
 
@@ -82,7 +57,7 @@ scene froze for the maintainer’s live teaching point. Record and time the
 camera clip first. Render the hold to match that clip, then shift the
 remaining captions by the inserted duration. Keep the pause’s narration
 track silent so the camera audio has the floor. Match the camera clip’s
-loudness to the clone, with noise reduction or voice enhancement limited to the
+loudness to the narration, with noise reduction or voice enhancement limited to the
 camera clip if needed. Listen across both joins.
 
 The pilot exported an FCPXML timeline for Final Cut Pro. The CapCut handoff
@@ -92,96 +67,13 @@ Place the camera overlay over the middle clip. The detailed handoff is local at
 
 ## Where the Mac workflow lives
 
-- `video-scripts/0001-short/voice.py` contains the clone, speech and join
-  commands. Use the existing clone for another take. The one-time clone call
-  needed a key with voice-creation access. With the SDK used in that session,
-  passing `labels` as a Python dictionary fixed clone validation. The SDK
-  performed the JSON encoding.
-- `video-scripts/0001-short/voicematch.py` compares the acoustic measurements
-  above. `render3.py` renders the final Short from the approved audio and word
-  timing. The local `requirements.txt` lists the production dependencies.
-- When working in `video-scripts/0001-short/`, the existing command for a test
-  take is `.venv/bin/python voice.py speak 1`. Set `VOICE_DIRECTION` to the
-  bracketed text above and point `BEATS_DIR` at a separate scratch directory
-  to retain the approved take. After selecting a replacement, move its MP3
-  and JSON together into the working beat set and run
-  `.venv/bin/python voice.py join`. The join uses `ffmpeg` and `ffprobe`.
+- `scripts/why.py` generates and joins the takes for the WHY series.
+- `video-scripts/0001-short/` holds the Episode 01 production files. Its
+  `voice.py` and `voice_id.txt` use the retired clone, so do not run
+  `voice.py speak` there. `voice.py join` and `render3.py` only reuse the
+  existing takes.
 - The pilot supplies its own script via `BEATS_FILE` and uses separate
   `BEATS_DIR` and `OUT_DIR` paths. Its renderer reads the matching
   `narration.wav` and `words.json`.
-- Keep the API key in the ignored repo-root `.env` and the voice identifier,
-  sample recordings, takes, alignment files and video masters in the ignored
-  production workspace or other private storage.
-
-## Reuse the same clone in another project
-
-1. Open **My Voices** in the ElevenLabs workspace that owns the clone. Find
-   **Maintainer (DevOps Tips and Tricks)** and match its voice ID against the
-   private handoff or the Mac’s `video-scripts/0001-short/voice_id.txt`.
-   The ID identifies the existing Instant Voice Clone across projects.
-   Use an API key from a workspace with access to that voice and permission
-   to generate speech. Save the key as `ELEVENLABS_API_KEY` and the exact
-   ID as `ELEVENLABS_VOICE_ID` in the other project’s private environment.
-2. Confirm that the voice is visible in the workspace. For an API lookup,
-   request `GET /v1/voices/{voice_id}` with a key that has voice-read
-   permission. Check the returned ID and name. If lookup fails, check the
-   workspace and permissions before changing the voice ID.
-   [ElevenLabs voice lookup](https://elevenlabs.io/docs/api-reference/voices/get)
-3. Install the `elevenlabs` Python package in the target project’s environment
-   and run the one-beat example below with the two variables exported. It
-   requests the same model, language, voice settings, delivery direction
-   and MP3 format as Episode 01. If the model is unavailable to the project’s
-   key, check the workspace’s model access before choosing a replacement.
-   [ElevenLabs speech with timing](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps)
-4. Listen to the test take against an approved sample before generating the
-   full script. For multiple beats, pass the neighbouring spoken lines as
-   `previous_text` and `next_text` and keep each MP3 with its timing file.
-   Retain approved takes when the exact performance matters.
-
-```python
-import base64
-import json
-import os
-from pathlib import Path
-
-from elevenlabs import ElevenLabs, VoiceSettings
-
-client = ElevenLabs(api_key=os.environ["ELEVENLABS_API_KEY"])
-voice_id = os.environ["ELEVENLABS_VOICE_ID"]
-direction = "[speaks fluent, near-native English with a light Persian accent; calm, low, measured]"
-spoken = "D F says the disk is full. D U says it is almost empty."
-
-take = client.text_to_speech.convert_with_timestamps(
-    voice_id,
-    text=f"{direction} {spoken}",
-    model_id="eleven_v4",
-    language_code="en",
-    voice_settings=VoiceSettings(stability=0.95, similarity_boost=0.95),
-    output_format="mp3_44100_128",
-)
-
-alignment = take.alignment
-if alignment is None:
-    raise RuntimeError("ElevenLabs returned no character alignment.")
-start = "".join(alignment.characters).find(spoken)
-if start < 0:
-    raise RuntimeError("The alignment does not contain the expected spoken text.")
-end = start + len(spoken)
-
-Path("beat-01.mp3").write_bytes(base64.b64decode(take.audio_base_64))
-Path("beat-01.json").write_text(
-    json.dumps(
-        {
-            "chars": alignment.characters[start:end],
-            "start": alignment.character_start_times_seconds[start:end],
-            "end": alignment.character_end_times_seconds[start:end],
-        },
-        indent=2,
-    ),
-    encoding="utf-8",
-)
-```
-
-For this beat, show `df` and `du` in the captions. The example saves the
-spoken characters and their times. Use the pronunciation mapping above to
-group them back into the display tokens.
+- Keep the API key and voice ID in `.env`. Keep takes, alignment files and video
+  masters in the ignored production workspace.
