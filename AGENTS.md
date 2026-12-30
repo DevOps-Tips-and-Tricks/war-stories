@@ -4,16 +4,17 @@ Guidance for Codex when working in this repository.
 
 ## Project context
 
-- Use ElevenLabs only for voiceover. Create, edit, composite and render
-  video locally with `ffmpeg` or other local tools.
+- The maintainer records every voiceover. Never generate a voice for a published
+  video: no cloned voice, no ElevenLabs, no other text to speech. A placeholder
+  voice is allowed only in a draft that is not published.
+- Create, edit, composite and render video locally with `ffmpeg` or other local
+  tools.
 - Exception: use Higgsfield only when the maintainer specifically asks for it by
   name. Never choose or suggest it as the default for an image or video request.
 - Use `$asd-ste100` when the user asks for Simplified Technical English.
-- Never use the maintainer's cloned voice. Use a stock ElevenLabs voice that the
-  maintainer has chosen.
-- Read [the ElevenLabs voiceover notes](docs/ELEVENLABS_VOICEOVER.md) before
-  generating or editing narration. Keep production assets in the ignored
-  `video-scripts/` directory and credentials in the ignored repo-root `.env`.
+- Read [the voiceover notes](docs/VOICEOVER.md) before you prepare or edit
+  narration. Keep production assets in the ignored `video-scripts/` directory
+  and credentials in the ignored repo-root `.env`.
 - If the maintainer reopens the Cloudflare Workers idea, start with the
   [deferred hosting decision](docs/PROJECT_NOTES.md).
 - For Mac operations, keep each runnable Mac script and its saved output
@@ -45,9 +46,9 @@ no nine sections. Do not apply the `stories/` rules to it, or the reverse.
 ```bash
 python scripts/why.py check                              # what CI runs
 uv run scripts/why.py lab 0001                           # run the lab, capture output
-uv run scripts/why.py render 0001 --draft                # free draft, macOS voice
-uv run --env-file .env scripts/why.py voice 0001 1 5     # paid takes for beats 1 and 5
-uv run --env-file .env scripts/why.py render 0001        # final cut
+uv run scripts/why.py render 0001 --draft                # draft, placeholder macOS voice
+uv run scripts/why.py script 0001                        # text for the maintainer to read aloud
+uv run scripts/why.py render 0001                        # final cut from the recordings
 ```
 
 ## What this repository is
@@ -89,7 +90,7 @@ the rest of it is.
 | `stories/` | One entry per incident: `stories/<name>.md`, or `stories/<name>/<name>.md` with companion files (episode script, notes) beside it. Only the file named after its folder is validated and indexed. `_TEMPLATE.md` is skipped by all tooling (leading underscore) |
 | `why/` | One YAML file per WHY episode |
 | `schema/why-episode.schema.json` | Schema for `why/*.yaml`. Read it for the field meanings |
-| `scripts/why.py` | Validates, runs the lab, generates the voice and renders a WHY episode |
+| `scripts/why.py` | Validates, runs the lab, prints the text to record and renders a WHY episode |
 | `schema/war-story.schema.json` | Draft 2020-12 schema for front matter. `additionalProperties: false` |
 | `scripts/validate.py` | Front matter, section presence/order/length, filename, id uniqueness, leaked IPs |
 | `scripts/build_index.py` | Regenerates the README table between the `INDEX:START` / `INDEX:END` markers |

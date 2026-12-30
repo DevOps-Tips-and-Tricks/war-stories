@@ -41,7 +41,8 @@ mechanism, the fix, the limits, a check the viewer can run, the move, the next e
   Repeat a `run` with a different `highlight` to move the viewer's eye.
 - Write for the ear: short sentences, common words, no idioms. Many viewers have
   English as a second language.
-- Use `{shown|spoken}` for anything a voice reads badly: `{/etc/fstab|F S tab}`.
+- Use `{shown|spoken}` for anything the draft voice reads badly: `{/etc/fstab|F S tab}`.
+  The user's script shows the first form.
 - Write `say` as a `>-` block. Plain YAML breaks on `{` and `: `.
 - Start a `chapter` at beat 1 and at each turn. Keep chapters over 10 seconds.
 - Read `stories/0001-*/channel-mental-models.md` for how to name the move.
@@ -51,13 +52,10 @@ mechanism, the fix, the limits, a check the viewer can run, the move, the next e
 1. `python scripts/why.py check`
 2. `uv run scripts/why.py render ID --draft`, then look at every PNG in
    `video-scripts/why-ID/frames/`. Show the draft to the user.
-3. Use a stock ElevenLabs voice, never the maintainer's cloned voice. If
-   `ELEVENLABS_VOICE_ID` is not in `.env`, ask the user to choose one.
-   ElevenLabs costs money. After the user accepts the script, generate two beats:
-   `uv run --env-file .env scripts/why.py voice ID 1 5`. Let the user judge the voice.
-4. After they accept it, run `voice ID` with no numbers, then
-   `uv run --env-file .env scripts/why.py render ID`.
-   An edited beat gets a new take; unchanged beats keep theirs.
-5. Give the user the MP4, the SRT and `final-youtube.txt`. Remind them
-   to check YouTube's altered-content question. They upload it.
+3. The user records the voice. Never generate it. After they accept the script, run
+   `uv run scripts/why.py script ID` and give them `video-scripts/why-ID/script.txt`.
+   They save one file per beat in `video-scripts/why-ID/voice/`: `01.m4a`, `02.m4a`.
+4. Run `uv run scripts/why.py render ID`. It lists missing beats, and warns when the
+   words of a recorded beat changed. Ask the user to record only those beats again.
+5. Give the user the MP4, the SRT and `final-youtube.txt`. They upload it.
 6. Update the series table in `README.md`.

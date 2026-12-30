@@ -6,24 +6,20 @@
 
     python scripts/why.py check                             # validate why/*.yaml (CI)
     uv run scripts/why.py lab EPISODE                       # run the lab in Docker, capture real output
-    uv run scripts/why.py render EPISODE --draft            # free draft, macOS voice
-    uv run --env-file .env scripts/why.py voice EPISODE 1 5 # paid ElevenLabs takes; no numbers = all beats
-    uv run --env-file .env scripts/why.py render EPISODE    # final cut from the ElevenLabs takes
+    uv run scripts/why.py render EPISODE --draft            # draft with a placeholder macOS voice
+    uv run scripts/why.py script EPISODE                    # the text to read aloud, one part per beat
+    uv run scripts/why.py render EPISODE                    # final cut from the maintainer's recordings
 
 EPISODE is a path or an id such as 0001. Output goes to the ignored video-scripts/why-<id>/.
 """
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
-import os
 import re
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 import wave
 from pathlib import Path
 
@@ -35,14 +31,8 @@ from validate import ROOT, Problem, check_leaked_ips, slugify
 WHY_DIR = ROOT / "why"
 SCHEMA_PATH = ROOT / "schema" / "why-episode.schema.json"
 GAP = 0.55  # silence after each beat, as in Episode 01
-
-# Never the maintainer's cloned voice; see docs/ELEVENLABS_VOICEOVER.md.
-VOICE = {
-    "model_id": "eleven_v4",
-    "language_code": "en",
-    "voice_settings": {"stability": 0.95, "similarity_boost": 0.95},
-}
-DIRECTION = "[calm, low, measured]"
+# Cut the silence at both ends of a recording, but keep 0.1 s of it.
+TRIM = "silenceremove=start_periods=1:start_silence=0.1:start_threshold=-50dB,areverse"
 
 
 # ---------------- the episode file ----------------
@@ -163,75 +153,54 @@ def load_lab(ep: dict, out: Path) -> dict[str, list[str]]:
 
 
 # ---------------- voice ----------------
-def voice_id() -> str:
-    return os.environ.get("ELEVENLABS_VOICE_ID") or sys.exit("set ELEVENLABS_VOICE_ID in .env to a stock ElevenLabs voice")
+def write_script(ep: dict, out: Path) -> None:
+    """Write the text to read aloud, with the file name for each recording."""
+    text = "\n".join(f"[{n:02}] {' '.join(word for word, _, _ in parse(beat['say'])[1])}\n"
+                     for n, beat in enumerate(ep["beats"], 1))
+    (out / "voice").mkdir(exist_ok=True)
+    (out / "script.txt").write_text(text, encoding="utf-8")
+    print(text, f"Save one recording per beat as {out / 'voice'}/01.m4a, 02.m4a, ... (any audio format)", sep="\n")
 
 
-def take_path(out: Path, spoken: str, draft: bool) -> Path:
-    """Takes are named by content, so an edit only replaces the beat that changed."""
-    if draft:
-        return out / "takes" / f"draft-{digest(spoken)}.aiff"
-    return out / "takes" / f"{digest([spoken, VOICE, DIRECTION, voice_id()])}.mp3"
-
-
-def speak(ep: dict, out: Path, numbers: list[int]) -> None:
-    key = os.environ.get("ELEVENLABS_API_KEY") or sys.exit("set ELEVENLABS_API_KEY (uv run --env-file .env ...)")
-    spoken = [parse(b["say"])[0] for b in ep["beats"]]
-    if any(not 1 <= n <= len(spoken) for n in numbers):
-        sys.exit(f"beats are 1 to {len(spoken)}")
-    (out / "takes").mkdir(exist_ok=True)
-    for n in numbers or range(1, len(spoken) + 1):
-        text, path = spoken[n - 1], take_path(out, spoken[n - 1], draft=False)
-        if path.exists():
-            print(f"beat {n}: kept {path.name}")
-            continue
-        body = {**VOICE, "text": f"{DIRECTION} {text}"}
-        if n > 1:
-            body["previous_text"] = spoken[n - 2]
-        if n < len(spoken):
-            body["next_text"] = spoken[n]
-        request = urllib.request.Request(
-            f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id()}/with-timestamps?output_format=mp3_44100_128",
-            data=json.dumps(body).encode(),
-            headers={"xi-api-key": key, "Content-Type": "application/json"})
-        try:
-            with urllib.request.urlopen(request, timeout=180) as response:
-                take = json.load(response)
-        except urllib.error.HTTPError as exc:
-            sys.exit(f"beat {n}: ElevenLabs answered {exc.code}: {exc.read().decode()[:400]}")
-        # The delivery direction is not spoken; drop its characters from the timing.
-        chars = take["alignment"]
-        skip = "".join(chars["characters"]).find(text)
-        if skip < 0:
-            sys.exit(f"beat {n}: the alignment does not contain the spoken text")
-        window = slice(skip, skip + len(text))
-        path.with_suffix(".json").write_text(json.dumps({
-            "start": chars["character_start_times_seconds"][window],
-            "end": chars["character_end_times_seconds"][window]}))
-        path.write_bytes(base64.b64decode(take["audio_base64"]))
-        print(f"beat {n}: {path}")
+def recordings(ep: dict, out: Path) -> list[Path]:
+    """Return the maintainer's recording for every beat."""
+    found = [sorted((out / "voice").glob(f"{n:02}.*")) for n in range(1, len(ep["beats"]) + 1)]
+    if missing := [f"{n:02}" for n, files in enumerate(found, 1) if not files]:
+        sys.exit(f"no recording in {out / 'voice'} for beats: {' '.join(missing)}")
+    if double := [f"{n:02}" for n, files in enumerate(found, 1) if len(files) > 1]:
+        sys.exit(f"more than one recording for beats: {' '.join(double)}")
+    # Files are named by beat number, so remember which words each one was used for.
+    path = out / "recorded.json"
+    before, now = json.loads(path.read_text()) if path.exists() else {}, {}
+    for (file,), beat in zip(found, ep["beats"]):
+        audio, words = hashlib.sha256(file.read_bytes()).hexdigest(), digest(parse(beat["say"])[0])
+        now[audio] = before.get(audio, words)
+        if now[audio] != words:
+            print(f"WARNING: the words of beat {file.stem} changed after {file.name} was recorded")
+    path.write_text(json.dumps(now, indent=1))
+    return [file for file, in found]
 
 
 def beat_audio(ep: dict, out: Path, draft: bool) -> tuple[bytes, list[float], list[tuple[str, float, float]]]:
     """Return 48 kHz mono PCM, the start of each beat plus the end, and timed caption words."""
     pcm, starts, words = b"", [0.0], []
+    files = [] if draft else recordings(ep, out)
     for n, beat in enumerate(ep["beats"], 1):
         spoken, tokens = parse(beat["say"])
-        path = take_path(out, spoken, draft)
-        if not path.exists():
-            if not draft:
-                sys.exit(f"beat {n} has no take; run: uv run --env-file .env scripts/why.py voice {ep['id']} {n}")
-            path.parent.mkdir(exist_ok=True)
-            subprocess.run(["say", "-v", "Daniel", "-o", str(path), spoken], check=True)
-        audio = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "s16le", "-ac", "1", "-ar", "48000", "-"],
-                               capture_output=True, check=True).stdout
-        length = len(audio) / 96000
-        if draft:  # macOS gives no timing; spread the characters evenly
-            step = length / len(spoken)
-            timing = {"start": [i * step for i in range(len(spoken))], "end": [(i + 1) * step for i in range(len(spoken))]}
+        if draft:  # a placeholder voice, for timing only
+            path = out / "takes" / f"draft-{digest(spoken)}.aiff"
+            if not path.exists():
+                path.parent.mkdir(exist_ok=True)
+                subprocess.run(["say", "-v", "Daniel", "-o", str(path), spoken], check=True)
         else:
-            timing = json.loads(path.with_suffix(".json").read_text())
-        words += [(w, starts[-1] + timing["start"][a], starts[-1] + timing["end"][b - 1]) for w, a, b in tokens]
+            path = files[n - 1]
+        audio = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vn", "-af", f"{TRIM},{TRIM}",
+                                "-f", "s16le", "-ac", "1", "-ar", "48000", "-"], capture_output=True, check=True).stdout
+        if not audio:
+            sys.exit(f"beat {n}: {path} is silent")
+        # shortcut: captions spread the words evenly over the beat; use speech recognition if they drift.
+        step = len(audio) / 96000 / len(spoken)
+        words += [(w, starts[-1] + a * step, starts[-1] + b * step) for w, a, b in tokens]
         pcm += audio + bytes(2 * round(48000 * (GAP + beat.get("hold", 0))))
         starts.append(len(pcm) / 96000)
     return pcm, starts, words
@@ -360,8 +329,8 @@ def main() -> int:
             return check_all()
         case ["lab", name]:
             run_lab(*load(name))
-        case ["voice", name, *numbers] if all(n.isdigit() for n in numbers):
-            speak(*load(name), [int(n) for n in numbers])
+        case ["script", name]:
+            write_script(*load(name))
         case ["render", name]:
             render(*load(name), draft=False)
         case ["render", name, "--draft"]:
